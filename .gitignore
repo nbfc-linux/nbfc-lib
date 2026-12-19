@@ -1,0 +1,21 @@
+# Build artifacts
+*.o
+*.so
+*.a
+a.out
+
+# Editor / OS junk
+*.swp
+.*.swp
+*~
+.vscode/
+__pycache__/
+
+# Test binaries and runtime artifacts
+test/test
+test/test_cpp
+test/test_cpp98
+test/smoke_fake
+test/*.sock
+test/*.pid
+test/*.jsonl

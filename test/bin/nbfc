@@ -1,0 +1,5 @@
+#!/bin/sh
+# `nbfc` shim: the library resolves its socket path via
+# `nbfc show-variable socket_file`; point it at the test socket.
+DIR=$(cd "$(dirname "$0")/.." && pwd)
+echo "$DIR/test.sock"
