@@ -30,14 +30,18 @@ Known deviations, deliberate:
   fixed at 0.0, SelectedConfigId "fake", ReadOnly false.
 
 Usage: fake_nbfc_server.py [--fan=NAME]... [--socket=PATH] [--pid=PATH]
+                           [--log=FILE]
 
 Each --fan=NAME makes one fan available (repeatable; without any, the
 defaults fan0/fan1 are used). Paths default to the real daemon's
-conventions (see above).
+conventions (see above). With --log=FILE, every request appends one
+line: ISO timestamp, space, the request as compact JSON (raw text when
+it doesn't parse).
 
 """
 
 import argparse
+from datetime import datetime
 import json
 import math
 import os
@@ -53,6 +57,8 @@ parser.add_argument("--socket", default="/var/run/nbfc_service.socket", metavar=
                     help="socket path (= NBFC_SOCKET_PATH)")
 parser.add_argument("--pid", default="/var/run/nbfc_service.pid", metavar="PATH",
                     help="pid file path (= NBFC_PID_FILE)")
+parser.add_argument("--log", metavar="FILE",
+                    help="append one line per request (timestamp + JSON)")
 args = parser.parse_args()
 
 FAN_NAMES = args.fan if args.fan else ["fan0", "fan1"]
@@ -62,6 +68,7 @@ SELECTED_CONFIG_ID = "fake"
 
 SOCKET_PATH = args.socket
 PID_PATH = args.pid
+LOG_PATH = args.log
 
 # Per-fan state, mirroring the real daemon's Fan: mode + requestedSpeed.
 # auto=True: target follows "thresholds" (fake: 0.0, since temperature is 0);
@@ -182,6 +189,17 @@ def respond(conn, response):
     conn.sendall(json.dumps(response).encode() + b"\nEND")
 
 
+def log_request(raw):
+    if LOG_PATH is None:
+        return
+    try:
+        body = json.dumps(json.loads(raw), separators=(",", ":"))
+    except ValueError:
+        body = raw.decode("utf-8", "replace").replace("\n", "\\n")
+    with open(LOG_PATH, "a") as f:
+        f.write(f"{datetime.now().isoformat()} {body}\n")
+
+
 def handle(conn):
     # The real daemon buffers at most SERVER_MAX_MESSAGE_SIZE (256) bytes and
     # answers "Message too large" once 255 bytes arrived without end marker.
@@ -198,8 +216,10 @@ def handle(conn):
         data += chunk
 
     # EOF without end marker: the real daemon parses whatever arrived.
+    raw = data.split(b"\nEND", 1)[0]
+    log_request(raw)
     try:
-        msg = json.loads(data.split(b"\nEND", 1)[0])
+        msg = json.loads(raw)
     except ValueError:
         respond(conn, err("Invalid JSON"))
         return
