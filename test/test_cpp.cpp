@@ -19,14 +19,14 @@ int main(int argc, char** argv) {
     assert(info.fan_count == 0);
     assert(error.code == ENOENT);
     assert(error.message[0]);
-    assert(NBFC_SetFanSpeed(0, 50.0f, &error) == -1);
+    assert(NBFC_SetFanSpeed(0, 50.0f, true, &error) == -1);
     assert(error.code == ENOENT);
     std::printf("ERROR PATH OK\n");
     return 0;
   }
 
   if (argc > 1 && !std::strcmp(argv[1], "expect-daemon-error")) {
-    assert(NBFC_SetFanSpeed(0, 50.0f, &error) == -1);
+    assert(NBFC_SetFanSpeed(0, 50.0f, true, &error) == -1);
     assert(error.code == 0);
     assert(!std::strcmp(error.message, "mock failure"));
     std::printf("DAEMON ERROR OK\n");
@@ -62,8 +62,8 @@ int main(int argc, char** argv) {
   assert(info.buffer == NULL);
   assert(info.fan_count == 0);
 
-  assert(NBFC_SetFanSpeed(0, 42.0f, NULL) == 0);
-  assert(NBFC_SetFanSpeed(1, -1.0f, &error) == 0);
+  assert(NBFC_SetFanSpeed(0, 42.0f, true, NULL) == 0);
+  assert(NBFC_SetFanSpeed(1, -1.0f, true, &error) == 0);
   assert(error.code == 0);
 
   std::printf("ALL OK\n");

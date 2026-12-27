@@ -241,7 +241,7 @@ static void NBFC_Fan_Info_FromJson(struct NBFC_FanInfo* fan, const nx_json* json
   fan->speed_steps = (int) steps;
 }
 
-int NBFC_SetFanSpeed(int fan, float speed, struct NBFC_Error* error) {
+int NBFC_SetFanSpeed(int fan, float speed, bool check, struct NBFC_Error* error) {
   int e = -1;
   char in[128];
   char* buf = NULL;
@@ -278,11 +278,13 @@ int NBFC_SetFanSpeed(int fan, float speed, struct NBFC_Error* error) {
     goto end;
   }
 
-  if (NBFC_ReceiveJson(sock, &buf, &response, error) != 0)
-    goto end;
+  if (check) {
+    if (NBFC_ReceiveJson(sock, &buf, &response, error) != 0)
+      goto end;
 
-  if (NBFC_CheckResponse(response, error) != 0)
-    goto end;
+    if (NBFC_CheckResponse(response, error) != 0)
+      goto end;
+  }
 
   e = 0;
 

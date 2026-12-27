@@ -35,7 +35,7 @@ int main(void) {
   print_status("fresh", &info, &error);
   NBFC_FreeServiceStatus(&info);
 
-  r = NBFC_SetFanSpeed(0, 42.0f, &error);
+  r = NBFC_SetFanSpeed(0, 42.0f, true, &error);
   check(r == 0 && error.code == 0 && error.message[0] == 0, "SetFanSpeed(0, 42)");
   r = NBFC_GetServiceStatus(&info, &error);
   check(r == 0 && info.fan_count == 2 && !info.fans[0].auto_mode && info.fans[0].requested_speed == 42.0,
@@ -44,9 +44,9 @@ int main(void) {
   print_status("after set fan0=42", &info, &error);
   NBFC_FreeServiceStatus(&info);
 
-  r = NBFC_SetFanSpeed(1, 55.0f, &error);
+  r = NBFC_SetFanSpeed(1, 55.0f, true, &error);
   check(r == 0, "SetFanSpeed(1, 55)");
-  r = NBFC_SetFanSpeed(0, -1.0f, &error);
+  r = NBFC_SetFanSpeed(0, -1.0f, true, &error);
   check(r == 0, "SetFanSpeed(0, -1) -> auto");
   r = NBFC_GetServiceStatus(&info, &error);
   check(r == 0 && info.fans[0].auto_mode && info.fans[1].auto_mode == false && info.fans[1].requested_speed == 55.0,
@@ -54,7 +54,7 @@ int main(void) {
   print_status("after fan0=auto, fan1=55", &info, &error);
   NBFC_FreeServiceStatus(&info);
 
-  r = NBFC_SetFanSpeed(9, 10.0f, &error);
+  r = NBFC_SetFanSpeed(9, 10.0f, true, &error);
   check(r == -1 && error.code == 0 && error.message[0] != 0, "SetFanSpeed(9, ..) -> daemon error");
   printf("   error was: code=%d msg=[%s]\n", error.code, error.message);
 
