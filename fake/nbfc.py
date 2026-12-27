@@ -26,7 +26,7 @@ Fake-specific deviations, deliberate:
   real client's WEXITSTATUS passthrough; stop waits up to 2s for the
   daemon to exit so stop/start cycles are race-free (the real client
   returns right after SIGINT)
-- status has no -w|--watch and no -j|--json; `nbfc help` is not a command
+- status has no -w|--watch; `nbfc help` is not a command
 - start launches the server with its default fans (fan0/fan1); run the
   server directly for --fan/--log
 - the server is looked up next to this file: nbfc_service when installed
@@ -121,6 +121,7 @@ Optional arguments:
   -s, --service         Show service status
   -f FAN INDEX, --fan FAN INDEX (zero based)
                         Show fan status
+  -j, --json            Show the raw status as JSON
 """
 
 SET_HELP_TEXT = """\
@@ -168,7 +169,8 @@ COMMAND_OPTIONS = {
     "status":  {"-h": "help", "--help": "help", "--version": "version",
                 "-a": "all", "--all": "all",
                 "-s": "service", "--service": "service",
-                "-f": "fan", "--fan": "fan"},
+                "-f": "fan", "--fan": "fan",
+                "-j": "json", "--json": "json"},
     "set":     {"-h": "help", "--help": "help", "--version": "version",
                 "-a": "auto", "--auto": "auto",
                 "-s": "speed", "--speed": "speed",
@@ -415,6 +417,9 @@ def service_info():
 
 def status_show(opts):
     """Mirror of Status_Print in client/cmd_status.c."""
+    if opts.get("json"):
+        sys.stdout.write(json.dumps(service_info(), indent=2) + "\n")
+        return EXIT_SUCCESS
     all_ = opts.get("all", False)
     service = opts.get("service", False)
     fans = opts.get("fans", [])
@@ -544,6 +549,8 @@ def apply_option(cmd, opts, key, val=None):
         opts["all"] = True
     elif key == "service":
         opts["service"] = True
+    elif key == "json":
+        opts["json"] = True
     elif key == "auto":
         if opts.get("speed") is not None or opts.get("auto"):
             return ("Options -a|--auto or -s|--speed may only be specified once",
