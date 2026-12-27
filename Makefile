@@ -1,8 +1,9 @@
-version = 0.1.0
+version = 1.0.0
 
 PREFIX ?= /usr/local
 libdir     = $(PREFIX)/lib
 includedir = $(PREFIX)/include
+bindir     = $(PREFIX)/bin
 
 # Highest warning level we hold our own code to; -Werror keeps it that way.
 # Vendored nxjson.c is built without them (-w) on purpose.
@@ -31,6 +32,13 @@ install: libnbfc.so
 	install -Dm 644 libnbfc.so $(DESTDIR)$(libdir)/libnbfc.so
 	install -Dm 644 nbfc.h $(DESTDIR)$(includedir)/nbfc.h
 
+# Fake client/server stack for hardware-free testing (see fake_nbfc_client.py):
+# both are installed under their real names into $(bindir) so GUIs/scripts
+# find them in PATH; the installed client locates nbfc_service next to itself.
+install-fake:
+	install -Dm 755 fake_nbfc_client.py $(DESTDIR)$(bindir)/nbfc
+	install -Dm 755 fake_nbfc_server.py $(DESTDIR)$(bindir)/nbfc_service
+
 clean:
 	rm -f $(OBJS) libnbfc.so test/test test/test_cpp test/test_cpp98 test/smoke_fake test/*.sock test/*.pid test/*.jsonl
 
@@ -39,4 +47,4 @@ test: all
 	./test/run_smoke.sh
 	python3 ./test/test_fake_server.py
 
-.PHONY: all install clean test
+.PHONY: all install install-fake clean test
