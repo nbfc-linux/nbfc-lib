@@ -3,8 +3,9 @@
 """Fake `nbfc` client for testing frontends/libraries without hardware.
 
 Mirrors the real nbfc-linux CLI client (src/client.c, src/client/*.c) for
-the five most useful commands: start, stop, restart, status, set. Output
-format, error messages and exit codes follow the real client:
+the six most useful commands: start, stop, restart, status, set,
+show-variable. Output format, error messages and exit codes follow the
+real client:
 
   - errors go to stderr as "ERROR: <prog>: <msg>", info as "INFO: ..."
   - exit codes: 0 success, 1 runtime failure, 2 command line problem
@@ -51,6 +52,8 @@ VERSION = "1.0.0"  # keep in sync with the Makefile
 
 SOCKET_PATH = os.environ.get("NBFC_SOCKET_PATH", "/var/run/nbfc_service.socket")
 PID_FILE = os.environ.get("NBFC_PID_FILE", "/var/run/nbfc_service.pid")
+CONFIG_FILE = "/etc/nbfc/nbfc.json"
+MODEL_CONFIGS_DIR = "/usr/share/nbfc/configs"
 
 EXIT_SUCCESS = 0
 EXIT_FAILURE = 1
@@ -75,6 +78,7 @@ Service control commands:
     restart             Restart the service
     status              Show the service status
     set                 Control fan speed
+    show-variable       Show a compile-time variable
 """
 
 START_HELP_TEXT = """\
@@ -135,12 +139,22 @@ Optional arguments:
                         Fan index (zero based)
 """
 
+SHOW_VARIABLE_HELP_TEXT = """\
+Usage: nbfc show-variable [-h] VARIABLE
+
+Show a compile-time variable.
+
+Optional arguments:
+  -h, --help            Show this help message and exit
+"""
+
 HELP_TEXTS = {
     "start": START_HELP_TEXT,
     "stop": STOP_HELP_TEXT,
     "restart": RESTART_HELP_TEXT,
     "status": STATUS_HELP_TEXT,
     "set": SET_HELP_TEXT,
+    "show-variable": SHOW_VARIABLE_HELP_TEXT,
 }
 
 # Option keys per command (short and long spellings), cli99-style: every
@@ -159,10 +173,12 @@ COMMAND_OPTIONS = {
                 "-a": "auto", "--auto": "auto",
                 "-s": "speed", "--speed": "speed",
                 "-f": "fan", "--fan": "fan"},
+    "show-variable": {"-h": "help", "--help": "help", "--version": "version"},
 }
 
 NEEDS_ARG = {"fan", "speed"}
 OPTSTRINGS = {"fan": "-f|--fan", "speed": "-s|--speed"}
+POSITIONAL_ARGS = {"show-variable": 1}
 
 
 def log_error(message):
@@ -451,6 +467,28 @@ def fan_block(fan):
     )
 
 
+def show_variable(variable):
+    """Mirror of ShowVariable in client/cmd_show_variable.c."""
+    if variable is None:
+        log_error("Missing argument: VARIABLE")
+        return EXIT_CMDLINE
+    key = variable.lower()
+    if key == "socket_file":
+        value = SOCKET_PATH
+    elif key == "pid_file":
+        value = PID_FILE
+    elif key == "config_file":
+        value = CONFIG_FILE
+    elif key == "model_configs_dir":
+        value = MODEL_CONFIGS_DIR
+    else:
+        log_error('Unknown variable "%s". Choose from "config_file", '
+                  '"socket_file", "pid_file", "model_configs_dir"' % variable)
+        return EXIT_FAILURE
+    sys.stdout.write(value + "\n")
+    return EXIT_SUCCESS
+
+
 def set_fan(opts):
     """Mirror of Set in client/cmd_set.c."""
     auto = opts.get("auto", False)
@@ -590,7 +628,12 @@ def parse_command_args(cmd, args):
                     return opts, None
                 j += 1
         else:
-            return opts, ("Unrecognized positional argument: %s" % a, EXIT_CMDLINE)
+            # Positional arguments: only commands listed in POSITIONAL_ARGS
+            # accept them; the (single) value lands in opts["variable"].
+            if cmd not in POSITIONAL_ARGS or "variable" in opts:
+                return opts, ("Unrecognized positional argument: %s" % a,
+                              EXIT_CMDLINE)
+            opts["variable"] = a
         i += 1
     return opts, None
 
@@ -642,6 +685,8 @@ def main():
         return service_restart(opts.get("read_only", False))
     if cmd == "status":
         return status_show(opts)
+    if cmd == "show-variable":
+        return show_variable(opts.get("variable"))
     return set_fan(opts)
 
 
