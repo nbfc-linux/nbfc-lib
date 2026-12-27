@@ -34,9 +34,10 @@ Usage: fake_nbfc_server.py [--fan=NAME]... [--socket=PATH] [--pid=PATH]
 
 Each --fan=NAME makes one fan available (repeatable; without any, the
 defaults fan0/fan1 are used). Paths default to the real daemon's
-conventions (see above). With --log=FILE, every request appends one
-line: ISO timestamp, space, the request as compact JSON (raw text when
-it doesn't parse).
+conventions (see above). Every request appends one line to the log
+(default /var/log/nbfc_service.log, --log=FILE overrides): ISO
+timestamp, space, the request as compact JSON (raw text when it doesn't
+parse). An unwritable log path is skipped silently.
 
 """
 
@@ -57,8 +58,9 @@ parser.add_argument("--socket", default="/var/run/nbfc_service.socket", metavar=
                     help="socket path (= NBFC_SOCKET_PATH)")
 parser.add_argument("--pid", default="/var/run/nbfc_service.pid", metavar="PATH",
                     help="pid file path (= NBFC_PID_FILE)")
-parser.add_argument("--log", metavar="FILE",
-                    help="append one line per request (timestamp + JSON)")
+parser.add_argument("--log", default="/var/log/nbfc_service.log", metavar="FILE",
+                    help="append one line per request (timestamp + JSON, "
+                         "default /var/log/nbfc_service.log)")
 args = parser.parse_args()
 
 FAN_NAMES = args.fan if args.fan else ["fan0", "fan1"]
@@ -196,8 +198,11 @@ def log_request(raw):
         body = json.dumps(json.loads(raw), separators=(",", ":"))
     except ValueError:
         body = raw.decode("utf-8", "replace").replace("\n", "\\n")
-    with open(LOG_PATH, "a") as f:
-        f.write(f"{datetime.now().isoformat()} {body}\n")
+    try:
+        with open(LOG_PATH, "a") as f:
+            f.write(f"{datetime.now().isoformat()} {body}\n")
+    except OSError:
+        pass  # log path not writable (e.g. non-root); keep serving requests
 
 
 def handle(conn):
