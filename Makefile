@@ -46,5 +46,6 @@ test: all
 	./test/run_tests.sh
 	./test/run_smoke.sh
 	python3 ./test/test_fake_server.py
+	python3 ./test/test_fake_client.py
 
 .PHONY: all install install-fake clean test
