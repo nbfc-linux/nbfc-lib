@@ -29,8 +29,8 @@ Known deviations, deliberate:
 - no state file (restart resets), serialized request handling, Temperature
   fixed at 0.0, SelectedConfigId "fake", ReadOnly false.
 
-Usage: fake_nbfc_server.py [--fan=NAME]... [--socket=PATH] [--pid=PATH]
-                           [--log=FILE]
+Usage: nbfc_service.py [--fan=NAME]... [--socket=PATH] [--pid=PATH]
+                       [--log=FILE]
 
 Each --fan=NAME makes one fan available (repeatable; without any, the
 defaults fan0/fan1 are used). Paths default to the real daemon's

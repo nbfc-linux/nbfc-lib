@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end test for fake_nbfc_server.py: protocol, validation, in-memory
+"""End-to-end test for fake/nbfc_service.py: protocol, validation, in-memory
 target speeds, restart reset, and cleanup on SIGINT."""
 
 import json
@@ -13,7 +13,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOCK = os.path.join(HERE, "fake_test.sock")
 PIDF = os.path.join(HERE, "fake_test.pid")
-FAKE = os.path.join(HERE, "..", "fake_nbfc_server.py")
+FAKE = os.path.join(HERE, "..", "fake", "nbfc_service.py")
 
 failures = []
 

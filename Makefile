@@ -32,12 +32,12 @@ install: libnbfc.so
 	install -Dm 644 libnbfc.so $(DESTDIR)$(libdir)/libnbfc.so
 	install -Dm 644 nbfc.h $(DESTDIR)$(includedir)/nbfc.h
 
-# Fake client/server stack for hardware-free testing (see fake_nbfc_client.py):
+# Fake client/server stack for hardware-free testing (see fake/nbfc.py):
 # both are installed under their real names into $(bindir) so GUIs/scripts
 # find them in PATH; the installed client locates nbfc_service next to itself.
 install-fake:
-	install -Dm 755 fake_nbfc_client.py $(DESTDIR)$(bindir)/nbfc
-	install -Dm 755 fake_nbfc_server.py $(DESTDIR)$(bindir)/nbfc_service
+	install -Dm 755 fake/nbfc.py $(DESTDIR)$(bindir)/nbfc
+	install -Dm 755 fake/nbfc_service.py $(DESTDIR)$(bindir)/nbfc_service
 
 clean:
 	rm -f $(OBJS) libnbfc.so test/test test/test_cpp test/test_cpp98 test/smoke_fake test/*.sock test/*.pid test/*.jsonl

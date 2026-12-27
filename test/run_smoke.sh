@@ -1,5 +1,5 @@
 #!/bin/bash
-# End-to-end: nbfc-lib (C) -> fake `nbfc` shim -> fake_nbfc_server.py
+# End-to-end: nbfc-lib (C) -> fake `nbfc` shim -> fake/nbfc_service.py
 # (in-memory state, cleanup on SIGINT). Exit code reflects all checks.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -10,7 +10,7 @@ export PATH="$HERE/bin:$PATH"
 FAILED=0
 rm -f test.sock fake.pid received.jsonl
 
-python3 "$LIB/fake_nbfc_server.py" --socket="$HERE/test.sock" --pid="$HERE/fake.pid" --fan=CPU --fan=GPU &
+python3 "$LIB/fake/nbfc_service.py" --socket="$HERE/test.sock" --pid="$HERE/fake.pid" --fan=CPU --fan=GPU &
 FAKE_PID=$!
 for i in $(seq 1 50); do [ -S test.sock ] && break; sleep 0.1; done
 
@@ -26,7 +26,7 @@ echo "-- after SIGINT:"
 [ ! -f fake.pid ] && echo "OK   pid file removed" || { echo "FAIL pid file still there"; FAILED=1; }
 
 # restart resets everything to auto: no persistent state
-python3 "$LIB/fake_nbfc_server.py" --socket="$HERE/test.sock" --pid="$HERE/fake.pid" --fan=CPU --fan=GPU &
+python3 "$LIB/fake/nbfc_service.py" --socket="$HERE/test.sock" --pid="$HERE/fake.pid" --fan=CPU --fan=GPU &
 FAKE_PID=$!
 for i in $(seq 1 50); do [ -S test.sock ] && break; sleep 0.1; done
 ./smoke_fake > /tmp/smoke_restart.out 2>&1

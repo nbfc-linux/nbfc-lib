@@ -9,7 +9,7 @@ format, error messages and exit codes follow the real client:
   - errors go to stderr as "ERROR: <prog>: <msg>", info as "INFO: ..."
   - exit codes: 0 success, 1 runtime failure, 2 command line problem
 
-start/stop/restart manage the fake server (fake_nbfc_server.py in the
+start/stop/restart manage the fake server (fake/nbfc_service.py in the
 build tree, installed as nbfc_service) using the same pidfile
 conventions; status/set speak the real daemon protocol over the unix
 socket.
@@ -29,11 +29,11 @@ Fake-specific deviations, deliberate:
 - start launches the server with its default fans (fan0/fan1); run the
   server directly for --fan/--log
 - the server is looked up next to this file: nbfc_service when installed
-  via install-fake, fake_nbfc_server.py in the build tree
+  via install-fake, fake/nbfc_service.py in the build tree
 - daemon responses are assumed well-formed (no deep field validation like
   the real client's ServiceInfo_ValidateFields)
 
-Usage: ./fake_nbfc_client.py COMMAND ... from the build tree, or
+Usage: ./fake/nbfc.py COMMAND ... from the build tree, or
 "make install-fake" to put `nbfc` and `nbfc_service` in PATH so GUIs
 find them there.
 """
@@ -256,7 +256,7 @@ def find_server_script():
     here = os.path.dirname(os.path.realpath(os.path.abspath(__file__)))
     for candidate in (
         os.path.join(here, "nbfc_service"),
-        os.path.join(here, "fake_nbfc_server.py"),
+        os.path.join(here, "nbfc_service.py"),
     ):
         if os.path.isfile(candidate):
             return candidate
