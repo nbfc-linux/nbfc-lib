@@ -36,6 +36,7 @@ def start_fake(extra=()):
 
 def call(payload):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)  # fail, not hang, if the server wedges
     s.connect(SOCK)
     s.sendall(json.dumps(payload).encode() + b"\nEND")
     data = b""
@@ -51,6 +52,7 @@ def call(payload):
 def call_raw(payload):
     # Sends a raw request body (framing added), for protocol-level cases.
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)  # fail, not hang, if the server wedges
     s.connect(SOCK)
     s.sendall(payload.encode() + b"\nEND")
     data = b""
@@ -61,6 +63,22 @@ def call_raw(payload):
         data += chunk
     s.close()
     return json.loads(data.split(b"\nEND", 1)[0])
+
+
+def call_bytes(payload):
+    # Sends raw request bytes, returns the raw response body (framing stripped).
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)
+    s.connect(SOCK)
+    s.sendall(payload)
+    data = b""
+    while b"\nEND" not in data:
+        chunk = s.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    s.close()
+    return data.split(b"\nEND", 1)[0]
 
 
 def status():
@@ -188,6 +206,33 @@ check(st["Fans"][0]["RequestedSpeed"] == 42 and not st["Fans"][0]["AutoMode"],
       "--read-only: set applied to in-memory state")
 stop(p)
 check(not os.path.exists(SOCK), "socket removed (read-only run)")
+
+# --- stalled requests must not wedge the server -------------------------------
+p = start_fake(extra=["--request-timeout=0.3"])
+
+stalled = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+stalled.connect(SOCK)
+stalled.sendall(b'{"Command": "sta')  # partial request, no end marker, held open
+time.sleep(0.1)
+t0 = time.monotonic()
+st = status()
+elapsed = time.monotonic() - t0
+check(st.get("PID") == p.pid, "partial request: daemon stays responsive")
+check(elapsed < 5.0, f"partial request: connection dropped after timeout ({elapsed:.1f}s)")
+stalled.close()
+
+silent = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+silent.connect(SOCK)  # sends nothing at all, held open
+t0 = time.monotonic()
+st = status()
+elapsed = time.monotonic() - t0
+check(st.get("PID") == p.pid, "silent request: daemon stays responsive")
+check(elapsed < 5.0, f"silent request: connection dropped after timeout ({elapsed:.1f}s)")
+silent.close()
+
+check(json.loads(call_bytes(b'\x00\xff\x01\nEND')).get("Error") == "Invalid JSON",
+      "binary garbage: Invalid JSON")
+stop(p)
 
 print(f"\n{len(failures)} failure(s)" if failures else "\nALL OK")
 sys.exit(1 if failures else 0)

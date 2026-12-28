@@ -31,11 +31,14 @@ Known deviations, deliberate:
 - NaN Speed is rejected; the C daemon's comparisons let it through.
 - huge numbers: the fake validates the value, the real daemon fails the whole
   request at parse time ("Invalid JSON: Invalid number").
+- requests are read with a timeout (--request-timeout=SEC, default 5): a
+  client that stalls mid-request has its connection dropped and the server
+  keeps serving; the real daemon's poll loop never gives up on a client.
 - no state file (restart resets), serialized request handling, Temperature
   fixed at 0.0, SelectedConfigId "fake".
 
 Usage: nbfc_service.py [-r] [--fan=NAME]... [--socket=PATH] [--pid=PATH]
-                       [--log=FILE]
+                       [--log=FILE] [--request-timeout=SEC]
 
 Each --fan=NAME makes one fan available (repeatable; without any, the
 defaults fan0/fan1 are used). Paths default to the real daemon's
@@ -68,6 +71,9 @@ parser.add_argument("--pid", default="/var/run/nbfc_service.pid", metavar="PATH"
 parser.add_argument("--log", default="/var/log/nbfc_service.log", metavar="FILE",
                     help="append one line per request (timestamp + JSON, "
                          "default /var/log/nbfc_service.log)")
+parser.add_argument("--request-timeout", type=float, default=5.0, metavar="SEC",
+                    help="seconds a request may stall mid-message before the "
+                         "connection is dropped (default: 5)")
 args = parser.parse_args()
 
 FAN_NAMES = args.fan if args.fan else ["fan0", "fan1"]
@@ -79,6 +85,7 @@ SOCKET_PATH = args.socket
 PID_PATH = args.pid
 LOG_PATH = args.log
 READ_ONLY = args.read_only
+REQUEST_TIMEOUT = args.request_timeout
 
 # Per-fan state, mirroring the real daemon's Fan: mode + requestedSpeed.
 # auto=True: target follows "thresholds" (fake: 0.0, since temperature is 0);
@@ -275,10 +282,16 @@ def main():
 
     while True:
         conn, _ = srv.accept()
+        conn.settimeout(REQUEST_TIMEOUT)
         try:
             handle(conn)
         except OSError:
             pass
+        except Exception as e:
+            try:
+                print(f"fake nbfc: request failed: {e!r}", file=sys.stderr)
+            except OSError:
+                pass
         finally:
             conn.close()
 
