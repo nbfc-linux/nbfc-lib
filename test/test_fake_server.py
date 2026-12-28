@@ -34,10 +34,10 @@ def start_fake(extra=()):
     return p
 
 
-def call(payload):
+def call(payload, path=None):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(10)  # fail, not hang, if the server wedges
-    s.connect(SOCK)
+    s.connect(path or SOCK)
     s.sendall(json.dumps(payload).encode() + b"\nEND")
     data = b""
     while b"\nEND" not in data:
@@ -232,6 +232,46 @@ silent.close()
 
 check(json.loads(call_bytes(b'\x00\xff\x01\nEND')).get("Error") == "Invalid JSON",
       "binary garbage: Invalid JSON")
+stop(p)
+
+# --- NBFC_SOCKET_PATH/NBFC_PID_FILE: the root-free testing recipe -------------
+ENV_SOCK = os.path.join(HERE, "fake_env.sock")
+ENV_PID = os.path.join(HERE, "fake_env.pid")
+env = dict(os.environ)
+env["NBFC_SOCKET_PATH"] = ENV_SOCK
+env["NBFC_PID_FILE"] = ENV_PID
+p = subprocess.Popen([sys.executable, FAKE], env=env,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+for _ in range(50):
+    if os.path.exists(ENV_SOCK):
+        break
+    time.sleep(0.1)
+check(os.path.exists(ENV_SOCK), "env NBFC_SOCKET_PATH: socket created there")
+st = call({"Command": "status"}, path=ENV_SOCK)
+check(st.get("PID") == p.pid, "env paths: server serves on the env socket")
+try:
+    with open(ENV_PID) as f:
+        pid_content = f.read()
+except OSError:
+    pid_content = ""
+check(pid_content == str(p.pid), "env NBFC_PID_FILE: pid file written")
+stop(p)
+check(not os.path.exists(ENV_SOCK) and not os.path.exists(ENV_PID),
+      "env paths: cleaned up on SIGINT")
+
+# --- --fault: status doubles for frontend crash-robustness tests -------------
+p = start_fake(extra=["--fault=garbage"])
+check(call_bytes(b'{"Command": "status"}\nEND') == b"this is not json",
+      "--fault=garbage: status answers an invalid-JSON text")
+check(call({"Command": "set-fan-speed", "Fan": 0, "Speed": 10}) == {"Status": "OK"},
+      "--fault=garbage: other commands unaffected")
+check(call_raw('{"Command": "status", "x": 1}').get("Error") == "Unknown arguments",
+      "--fault=garbage: structural errors stay faithful")
+stop(p)
+
+p = start_fake(extra=["--fault=empty"])
+check(call_bytes(b'{"Command": "status"}\nEND') == b"",
+      "--fault=empty: status answers an empty body")
 stop(p)
 
 print(f"\n{len(failures)} failure(s)" if failures else "\nALL OK")

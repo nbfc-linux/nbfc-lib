@@ -5,9 +5,10 @@ Speaks the real daemon protocol: AF_UNIX SOCK_STREAM, JSON request/response,
 each terminated by "\nEND". Uses the real file conventions so the real `nbfc`
 client finds it:
 
-  socket   /var/run/nbfc_service.socket   (NBFC_SOCKET_PATH, i.e. what
-                                           `nbfc show-variable socket_file` prints)
-  pidfile  /var/run/nbfc_service.pid      (NBFC_PID_FILE)
+  socket   /var/run/nbfc_service.socket   (--socket / NBFC_SOCKET_PATH; the
+                                           default is what `nbfc show-variable
+                                           socket_file` prints)
+  pidfile  /var/run/nbfc_service.pid      (--pid / NBFC_PID_FILE)
 
 Remembers per fan: target speed (0-100) or auto mode — in memory only, no
 state file; a restart resets every fan to auto.
@@ -38,14 +39,21 @@ Known deviations, deliberate:
   fixed at 0.0, SelectedConfigId "fake".
 
 Usage: nbfc_service.py [-r] [--fan=NAME]... [--socket=PATH] [--pid=PATH]
-                       [--log=FILE] [--request-timeout=SEC]
+                       [--log=FILE] [--request-timeout=SEC] [--fault=MODE]
 
 Each --fan=NAME makes one fan available (repeatable; without any, the
 defaults fan0/fan1 are used). Paths default to the real daemon's
-conventions (see above). Every request appends one line to the log
+conventions (see above); NBFC_SOCKET_PATH/NBFC_PID_FILE override them, so
+a non-root test user can point the whole stack at a writable directory
+without sudo. Every request appends one line to the log
 (default /var/log/nbfc_service.log, --log=FILE overrides): ISO
 timestamp, space, the request as compact JSON (raw text when it doesn't
 parse). An unwritable log path is skipped silently.
+
+--fault=garbage|empty answers well-formed status requests with an
+invalid-JSON text or an empty body instead of the status JSON (frontend
+crash-robustness tests; other commands and structural errors are
+unaffected).
 
 """
 
@@ -64,16 +72,21 @@ parser.add_argument("-r", "--read-only", action="store_true",
                     help="start in read-only mode (status reports ReadOnly: true)")
 parser.add_argument("--fan", action="append", metavar="NAME",
                     help="fan name, repeatable (default: fan0, fan1)")
-parser.add_argument("--socket", default="/var/run/nbfc_service.socket", metavar="PATH",
-                    help="socket path (= NBFC_SOCKET_PATH)")
-parser.add_argument("--pid", default="/var/run/nbfc_service.pid", metavar="PATH",
-                    help="pid file path (= NBFC_PID_FILE)")
+parser.add_argument("--socket",
+                    default=os.environ.get("NBFC_SOCKET_PATH", "/var/run/nbfc_service.socket"),
+                    metavar="PATH", help="socket path (= NBFC_SOCKET_PATH)")
+parser.add_argument("--pid",
+                    default=os.environ.get("NBFC_PID_FILE", "/var/run/nbfc_service.pid"),
+                    metavar="PATH", help="pid file path (= NBFC_PID_FILE)")
 parser.add_argument("--log", default="/var/log/nbfc_service.log", metavar="FILE",
                     help="append one line per request (timestamp + JSON, "
                          "default /var/log/nbfc_service.log)")
 parser.add_argument("--request-timeout", type=float, default=5.0, metavar="SEC",
                     help="seconds a request may stall mid-message before the "
                          "connection is dropped (default: 5)")
+parser.add_argument("--fault", choices=("garbage", "empty"), metavar="MODE",
+                    help="answer well-formed status requests with an invalid-JSON "
+                         "text or an empty body (frontend crash-robustness tests)")
 args = parser.parse_args()
 
 FAN_NAMES = args.fan if args.fan else ["fan0", "fan1"]
@@ -86,6 +99,7 @@ PID_PATH = args.pid
 LOG_PATH = args.log
 READ_ONLY = args.read_only
 REQUEST_TIMEOUT = args.request_timeout
+FAULT = args.fault
 
 # Per-fan state, mirroring the real daemon's Fan: mode + requestedSpeed.
 # auto=True: target follows "thresholds" (fake: 0.0, since temperature is 0);
@@ -238,6 +252,18 @@ def handle(conn):
     # EOF without end marker: the real daemon parses whatever arrived.
     raw = data.split(b"\nEND", 1)[0]
     log_request(raw)
+
+    if FAULT:
+        try:
+            probe = json.loads(raw)
+        except ValueError:
+            probe = None
+        if (isinstance(probe, dict) and probe.get("Command") == "status"
+                and len(probe) == 1):
+            body = b"this is not json" if FAULT == "garbage" else b""
+            conn.sendall(body + b"\nEND")
+            return
+
     try:
         msg = json.loads(raw)
     except ValueError:
@@ -274,8 +300,16 @@ def main():
     srv.listen()
     os.chmod(SOCKET_PATH, 0o666)  # like the real server (server.c: chmod 0666)
 
-    with open(PID_PATH, "w") as f:
-        f.write(str(os.getpid()))  # like pidfile.c: "%d", no newline
+    try:
+        with open(PID_PATH, "w") as f:
+            f.write(str(os.getpid()))  # like pidfile.c: "%d", no newline
+    except OSError as e:
+        print(f"fake nbfc: cannot write {PID_PATH}: {e}", file=sys.stderr)
+        try:
+            os.unlink(SOCKET_PATH)
+        except OSError:
+            pass
+        sys.exit(1)
 
     print(f"fake nbfc service: socket={SOCKET_PATH} pid={PID_PATH} fans={len(FAN_NAMES)}")
     sys.stdout.flush()
