@@ -176,5 +176,18 @@ check(call({"Command": "set-fan-speed", "Fan": 3, "Speed": 1}).get("Error")
 stop(p)
 check(not os.path.exists(SOCK), "socket removed (custom-fan run)")
 
+# --- --read-only: status reports ReadOnly; set still works (the real daemon
+#     gates only the EC writes, not the command itself) -------------------------
+p = start_fake(extra=["--read-only"])
+st = status()
+check(st.get("ReadOnly") is True, "--read-only: status ReadOnly true")
+check(call({"Command": "set-fan-speed", "Fan": 0, "Speed": 42}) == {"Status": "OK"},
+      "--read-only: set-fan-speed -> Status OK")
+st = status()
+check(st["Fans"][0]["RequestedSpeed"] == 42 and not st["Fans"][0]["AutoMode"],
+      "--read-only: set applied to in-memory state")
+stop(p)
+check(not os.path.exists(SOCK), "socket removed (read-only run)")
+
 print(f"\n{len(failures)} failure(s)" if failures else "\nALL OK")
 sys.exit(1 if failures else 0)

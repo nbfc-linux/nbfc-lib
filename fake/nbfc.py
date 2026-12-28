@@ -13,15 +13,15 @@ real client:
 start/stop/restart manage the fake server (fake/nbfc_service.py in the
 build tree, installed as nbfc_service) using the same pidfile
 conventions; status/set speak the real daemon protocol over the unix
-socket.
+socket. start/restart's -r|--read-only starts the server in read-only
+mode: status reports ReadOnly: true, while set still succeeds -- the real
+daemon's read-only mode only skips the hardware writes, not the command.
 
 Fake-specific deviations, deliberate:
 - no root check: the fake server does not need root, so start/stop/
   restart work as a regular user
 - NBFC_SOCKET_PATH / NBFC_PID_FILE override the daemon paths (defaults:
   /var/run/nbfc_service.socket and /var/run/nbfc_service.pid)
-- start/restart's -r|--read-only is accepted but ignored (the fake
-  server has no read-only mode)
 - start waits up to 3s for the pidfile so bind failures surface like the
   real client's WEXITSTATUS passthrough; stop waits up to 2s for the
   daemon to exit so stop/start cycles are race-free (the real client
@@ -287,15 +287,16 @@ def service_start(read_only):
     if pid is not None:
         log_info("Service already running (pid: %d, pidfile: %s)" % (pid, PID_FILE))
         return EXIT_SUCCESS
-    # -r is accepted for CLI compatibility; the fake server has no
-    # read-only mode (see module docstring).
     script = find_server_script()
     if script is None:
         log_error("Can't run nbfc_service, make sure the binary is installed")
         return EXIT_FAILURE
+    argv = [sys.executable, script, "--socket", SOCKET_PATH, "--pid", PID_FILE]
+    if read_only:
+        argv.append("--read-only")
     try:
         proc = subprocess.Popen(
-            [sys.executable, script, "--socket", SOCKET_PATH, "--pid", PID_FILE],
+            argv,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,

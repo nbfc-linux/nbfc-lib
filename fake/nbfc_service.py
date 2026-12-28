@@ -12,6 +12,11 @@ client finds it:
 Remembers per fan: target speed (0-100) or auto mode — in memory only, no
 state file; a restart resets every fan to auto.
 
+-r|--read-only mirrors the real daemon: status reports ReadOnly: true while
+set-fan-speed still answers Status OK and updates the in-memory targets --
+the real daemon's read-only mode only skips the hardware (EC) writes
+(Service_ShouldControlFans), not the command itself.
+
 Commands: status, set-fan-speed, suspend, resume. Structural error responses
 match the real daemon (src/server.c) one-for-one: "Not a JSON object",
 'Missing "Command" field', "Command: Not a string", "Unknown arguments"
@@ -27,9 +32,9 @@ Known deviations, deliberate:
 - huge numbers: the fake validates the value, the real daemon fails the whole
   request at parse time ("Invalid JSON: Invalid number").
 - no state file (restart resets), serialized request handling, Temperature
-  fixed at 0.0, SelectedConfigId "fake", ReadOnly false.
+  fixed at 0.0, SelectedConfigId "fake".
 
-Usage: nbfc_service.py [--fan=NAME]... [--socket=PATH] [--pid=PATH]
+Usage: nbfc_service.py [-r] [--fan=NAME]... [--socket=PATH] [--pid=PATH]
                        [--log=FILE]
 
 Each --fan=NAME makes one fan available (repeatable; without any, the
@@ -52,6 +57,8 @@ import struct
 import sys
 
 parser = argparse.ArgumentParser(description="fake nbfc_service for testing (see module docstring)")
+parser.add_argument("-r", "--read-only", action="store_true",
+                    help="start in read-only mode (status reports ReadOnly: true)")
 parser.add_argument("--fan", action="append", metavar="NAME",
                     help="fan name, repeatable (default: fan0, fan1)")
 parser.add_argument("--socket", default="/var/run/nbfc_service.socket", metavar="PATH",
@@ -71,6 +78,7 @@ SELECTED_CONFIG_ID = "fake"
 SOCKET_PATH = args.socket
 PID_PATH = args.pid
 LOG_PATH = args.log
+READ_ONLY = args.read_only
 
 # Per-fan state, mirroring the real daemon's Fan: mode + requestedSpeed.
 # auto=True: target follows "thresholds" (fake: 0.0, since temperature is 0);
@@ -146,7 +154,7 @@ def cmd_status():
     return {
         "PID": os.getpid(),
         "SelectedConfigId": SELECTED_CONFIG_ID,
-        "ReadOnly": False,
+        "ReadOnly": READ_ONLY,
         "Fans": fan_list,
     }
 

@@ -81,5 +81,37 @@ check(r.returncode == 0 and "Fan Display Name" in r.stdout,
 r = run_client("stop")
 check(r.returncode == 0, "cycle: stop rc 0")
 
+# --- read-only: start -r, status reports it, set still succeeds ----------------
+r = run_client("start", "-r")
+check(r.returncode == 0, "read-only: start -r rc 0")
+
+r = run_client("status", "--json")
+ro = None
+try:
+    ro = json.loads(r.stdout)
+except ValueError:
+    pass
+check(r.returncode == 0 and ro is not None and ro.get("ReadOnly") is True,
+      "read-only: status --json reports ReadOnly true")
+
+r = run_client("status")
+check(r.returncode == 0 and "Read-only                : true" in r.stdout,
+      "read-only: human status shows Read-only: true")
+
+r = run_client("set", "-s", "50")
+check(r.returncode == 0,
+      "read-only: set succeeds (the real daemon only skips the EC writes)")
+
+r = run_client("status", "--json")
+try:
+    ro = json.loads(r.stdout)
+except ValueError:
+    ro = {}
+check(ro.get("Fans", [{}])[0].get("RequestedSpeed") == 50,
+      "read-only: set applied to in-memory state")
+
+r = run_client("stop")
+check(r.returncode == 0, "read-only: stop rc 0")
+
 print(f"\n{len(failures)} failure(s)" if failures else "\nALL OK")
 sys.exit(1 if failures else 0)
